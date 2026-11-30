@@ -3,8 +3,9 @@
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Activity, ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { GarminWhooshLogo } from "@/components/Logo";
 
 function LoginForm() {
   const router = useRouter();
@@ -73,9 +74,7 @@ function LoginForm() {
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-xl">
           <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-400 text-slate-950">
-              <Activity className="h-5 w-5" />
-            </div>
+            <GarminWhooshLogo size={40} className="shrink-0" />
             <div>
               <h1 className="text-xl font-bold text-white">
                 {mode === "signin" ? "Sign in to GarminWhoosh" : "Create your account"}

@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Activity, Cpu, ShieldCheck, Zap, ArrowRight, RefreshCw } from "lucide-react";
+import { Cpu, ShieldCheck, Zap, ArrowRight, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { GarminWhooshLogo } from "@/components/Logo";
 
 export default async function HomePage() {
   const supabase = await createClient();
@@ -12,9 +13,7 @@ export default async function HomePage() {
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.14),_transparent_55%)]">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/20">
-            <Activity className="h-5 w-5" />
-          </div>
+          <GarminWhooshLogo size={36} className="shadow-lg shadow-cyan-500/20 rounded-xl" />
           <span className="text-lg font-bold tracking-tight">GarminWhoosh</span>
         </div>
 

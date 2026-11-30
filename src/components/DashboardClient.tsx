@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { GarminWhooshLogo } from "@/components/Logo";
 import {
   GARMIN_DEVICE_CATEGORIES,
   GARMIN_DEVICE_PRESETS,
@@ -56,12 +57,14 @@ function formatDistance(meters: number | null): string {
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString(undefined, {
+  return new Intl.DateTimeFormat("en-GB", {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  });
+    hour12: false,
+    timeZone: "UTC",
+  }).format(new Date(iso)) + " UTC";
 }
 
 export default function DashboardClient({
@@ -468,9 +471,7 @@ export default function DashboardClient({
       <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-400 text-slate-950">
-              <ActivityIcon className="h-5 w-5" />
-            </div>
+            <GarminWhooshLogo size={38} className="shrink-0" />
             <div>
               <h1 className="text-base font-bold tracking-tight text-white">
                 GarminWhoosh
