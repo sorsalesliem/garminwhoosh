@@ -121,7 +121,9 @@ async function hmacSha1Base64(key: string, data: string): Promise<string> {
     ["sign"]
   );
   const sig = await crypto.subtle.sign("HMAC", cryptoKey, enc.encode(data));
-  return Buffer.from(sig).toString("base64");
+  let binary = "";
+  for (const b of new Uint8Array(sig)) binary += String.fromCharCode(b);
+  return btoa(binary);
 }
 
 async function buildOAuth1Header(params: {

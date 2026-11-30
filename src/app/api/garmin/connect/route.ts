@@ -6,9 +6,6 @@ import {
   initiateGarminLoginLocal,
 } from "@/lib/garmin/auth";
 
-// Short-lived in-memory MFA handoff keyed by user_id (never leaves server)
-const pendingMfaStore = new Map<string, { state: GarminMfaState; expiresAt: number }>();
-
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
@@ -39,18 +36,17 @@ export async function POST(request: Request) {
       const result = await initiateGarminLoginLocal(email, password, domain);
 
       if (result.state === "mfa_required" && result.secret.mfaState) {
-        pendingMfaStore.set(user.id, {
-          state: result.secret.mfaState,
-          expiresAt: Date.now() + 10 * 60 * 1000,
-        });
-        // Persist mfa_required status in Supabase
-        await supabase.functions.invoke("connect-provider", {
+        // Persist temporary MFA state encrypted in Supabase Vault (stateless across Workers)
+        const { data, error } = await supabase.functions.invoke("connect-provider", {
           body: {
             action: "save_garmin_tokens",
             status: "mfa_required",
-            secret: { email, domain },
+            secret: result.secret,
           },
         });
+        if (error || data?.error) {
+          throw new Error(data?.error ?? error?.message ?? "Failed to save MFA session");
+        }
         return NextResponse.json({ status: "mfa_required", accountLabel: email });
       }
 
@@ -78,17 +74,20 @@ export async function POST(request: Request) {
         );
       }
 
-      const pending = pendingMfaStore.get(user.id);
-      if (!pending || pending.expiresAt < Date.now()) {
-        pendingMfaStore.delete(user.id);
+      const { data: mfaData, error: mfaErr } = await supabase.functions.invoke(
+        "connect-provider",
+        { body: { action: "get_garmin_mfa_state" } }
+      );
+
+      const mfaState = mfaData?.mfaState as GarminMfaState | undefined;
+      if (mfaErr || !mfaState) {
         return NextResponse.json(
-          { error: "Garmin MFA session expired. Please sign in again." },
+          { error: "Garmin MFA session expired or not found. Please sign in again." },
           { status: 400 }
         );
       }
 
-      const result = await completeGarminMfaLocal(pending.state, mfaCode);
-      pendingMfaStore.delete(user.id);
+      const result = await completeGarminMfaLocal(mfaState, mfaCode);
 
       const { data, error } = await supabase.functions.invoke("connect-provider", {
         body: {

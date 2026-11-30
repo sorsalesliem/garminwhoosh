@@ -7,23 +7,36 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:fit": "node --experimental-strip-types scripts/test-fit-patcher.ts"
+    "test:fit": "node --experimental-strip-types scripts/test-fit-patcher.ts",
+    "dev:vinext": "vite dev --port 3001",
+    "build:vinext": "vite build",
+    "start:vinext": "vite preview",
+    "deploy:vinext": "vinext-cloudflare deploy"
   },
   "dependencies": {
     "@garmin/fitsdk": "21.222.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",
+    "@vinext/cloudflare": "^1.5.0",
     "lucide-react": "^0.511.0",
     "next": "16.4.6",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "react-server-dom-webpack": "^19.3.1",
+    "vinext": "^1.4.7"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.0",
     "@tailwindcss/postcss": "^4.1.8",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-rsc": "^0.5.40",
+    "cf": "^1.0.0-rc.6",
     "tailwindcss": "^4.1.8",
-    "typescript": "^5.8.3"
-  }
+    "typescript": "^5.8.3",
+    "vite": "^8.3.0"
+  },
+  "type": "module"
 }
