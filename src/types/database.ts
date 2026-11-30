@@ -11,6 +11,8 @@ export interface Profile {
   fix_session_averages: boolean;
   strip_temperature: boolean;
   set_virtual_cycling: boolean;
+  strava_athlete_id: string | null;
+  strava_subscription_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,7 +64,7 @@ export interface Activity {
 export interface SyncLog {
   id: string;
   user_id: string;
-  trigger_type: "cron" | "manual" | "upload";
+  trigger_type: "cron" | "manual" | "upload" | "webhook";
   status: "started" | "success" | "partial" | "failed";
   activities_found: number;
   activities_synced: number;

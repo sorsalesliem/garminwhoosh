@@ -111,6 +111,15 @@ export default function DashboardClient({
   const [savingSettings, setSavingSettings] = useState(false);
   const [deviceSearch, setDeviceSearch] = useState("");
 
+  // Strava instant webhook trigger states
+  const [stravaAthleteId, setStravaAthleteId] = useState(
+    initialProfile.strava_athlete_id ?? ""
+  );
+  const [stravaClientId, setStravaClientId] = useState("");
+  const [stravaClientSecret, setStravaClientSecret] = useState("");
+  const [savingStrava, setSavingStrava] = useState(false);
+  const [registeringWebhook, setRegisteringWebhook] = useState(false);
+
   const mywhooshConn = connections.find((c) => c.provider === "mywhoosh");
   const garminConn = connections.find((c) => c.provider === "garmin");
   const bothConnected =
@@ -457,6 +466,64 @@ export default function DashboardClient({
     }
   }
 
+  async function handleSaveStravaAthlete(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingStrava(true);
+    setBanner(null);
+    try {
+      const cleaned = stravaAthleteId.replace(/\D/g, "");
+      const { error } = await supabase
+        .from("profiles")
+        .update({ strava_athlete_id: cleaned || null })
+        .eq("id", userId);
+      if (error) throw new Error(error.message);
+      setStravaAthleteId(cleaned);
+      setProfile((p) => ({ ...p, strava_athlete_id: cleaned || null }));
+      setBanner({
+        type: "success",
+        text: cleaned
+          ? `Strava Athlete ID ${cleaned} saved. Incoming Strava activity.create events will trigger instant MyWhoosh → Garmin sync.`
+          : "Strava Athlete ID cleared.",
+      });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to save Strava Athlete ID",
+      });
+    } finally {
+      setSavingStrava(false);
+    }
+  }
+
+  async function handleRegisterStravaWebhook(e: React.FormEvent) {
+    e.preventDefault();
+    setRegisteringWebhook(true);
+    setBanner(null);
+    try {
+      const res = await invokeEdgeFunction<{
+        status: string;
+        subscriptionId: string;
+      }>("strava-webhook", {
+        action: "register_subscription",
+        clientId: stravaClientId,
+        clientSecret: stravaClientSecret,
+      });
+      setStravaClientSecret("");
+      setProfile((p) => ({ ...p, strava_subscription_id: res.subscriptionId }));
+      setBanner({
+        type: "success",
+        text: `Strava webhook active (Subscription #${res.subscriptionId})! New rides uploaded to Strava will now trigger instant Garmin sync.`,
+      });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to register Strava webhook",
+      });
+    } finally {
+      setRegisteringWebhook(false);
+    }
+  }
+
   async function handleSignOut() {
     await supabase.auth.signOut();
     router.push("/login");
@@ -576,7 +643,12 @@ export default function DashboardClient({
               {avgPowerOverall ? `${avgPowerOverall} W` : "—"}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Auto-sync: {profile.auto_sync_enabled ? "Every 15m (pg_cron)" : "Paused"}
+              Auto-sync:{" "}
+              {!profile.auto_sync_enabled
+                ? "Paused"
+                : profile.strava_athlete_id && profile.strava_subscription_id
+                ? "Strava Webhook (Instant)"
+                : "Manual / Webhook Setup Needed"}
             </p>
           </div>
         </div>
@@ -617,7 +689,7 @@ export default function DashboardClient({
                   <div>
                     <h2 className="text-base font-bold text-white">MyWhoosh Cloud</h2>
                     <p className="text-xs text-slate-400">
-                      Source account polled automatically every 15 minutes
+                      Source account synced instantly via Strava webhook (or Sync Now)
                     </p>
                   </div>
                   <span
@@ -800,6 +872,101 @@ export default function DashboardClient({
                     </button>
                   </form>
                 )}
+              </div>
+            </div>
+
+            {/* Strava Instant Webhook Trigger Card */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-white">
+                    Strava Instant Webhook Trigger
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Replaces cron polling: when MyWhoosh auto-uploads your ride to Strava,
+                    Strava pings GarminWhoosh immediately to pull, patch &amp; sync your .FIT
+                    file to Garmin Connect.
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    profile.strava_athlete_id && profile.strava_subscription_id
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-slate-800 text-slate-400"
+                  }`}
+                >
+                  {profile.strava_athlete_id && profile.strava_subscription_id
+                    ? `Active (#${profile.strava_subscription_id})`
+                    : "Setup Needed"}
+                </span>
+              </div>
+
+              <div className="grid gap-6 md:grid-cols-2">
+                <form onSubmit={handleSaveStravaAthlete} className="space-y-3">
+                  <label className="block text-xs font-medium text-slate-300">
+                    1. Your Strava Athlete ID
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Found in your Strava profile URL:{" "}
+                    <code className="text-cyan-300">strava.com/athletes/12345678</code>
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={stravaAthleteId}
+                      onChange={(e) => setStravaAthleteId(e.target.value)}
+                      placeholder="e.g. 12345678"
+                      className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingStrava}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      {savingStrava && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Save ID
+                    </button>
+                  </div>
+                </form>
+
+                <form onSubmit={handleRegisterStravaWebhook} className="space-y-3">
+                  <label className="block text-xs font-medium text-slate-300">
+                    2. Register Strava Push Subscription (one-time)
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    From{" "}
+                    <code className="text-cyan-300">strava.com/settings/api</code> — Client
+                    Secret is used once to register the webhook and never stored.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={stravaClientId}
+                      onChange={(e) => setStravaClientId(e.target.value)}
+                      placeholder="Strava Client ID"
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={stravaClientSecret}
+                      onChange={(e) => setStravaClientSecret(e.target.value)}
+                      placeholder="Strava Client Secret"
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={registeringWebhook}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-orange-400 disabled:opacity-60"
+                  >
+                    {registeringWebhook && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {profile.strava_subscription_id
+                      ? "Re-verify Strava Webhook"
+                      : "Register Strava Webhook"}
+                  </button>
+                </form>
               </div>
             </div>
 
@@ -1210,10 +1377,10 @@ export default function DashboardClient({
                   />
                   <span>
                     <strong className="block text-white">
-                      Enable Automatic Cloud Sync (every 15 minutes)
+                      Enable Automatic Webhook Sync
                     </strong>
-                    Polls MyWhoosh via Supabase pg_cron and automatically patches &amp;
-                    uploads new rides to Garmin Connect.
+                    When Strava notifies GarminWhoosh of a new ride, automatically pull,
+                    patch &amp; upload your MyWhoosh .FIT file to Garmin Connect.
                   </span>
                 </label>
 

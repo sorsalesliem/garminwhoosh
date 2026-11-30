@@ -41,7 +41,7 @@ const DEVICE_NAMES: Record<string, string> = {
 async function syncUserActivities(
   admin: ReturnType<typeof createClient>,
   userId: string,
-  triggerType: "cron" | "manual"
+  triggerType: "cron" | "manual" | "webhook"
 ) {
   const { data: logRow } = await admin
     .from("sync_logs")
@@ -274,7 +274,20 @@ Deno.serve(async (req: Request) => {
         return errorResponse("Invalid cron secret", 401);
       }
 
-      // Find all users with auto_sync_enabled and both MyWhoosh & Garmin connected
+      let body: { trigger?: string; userId?: string } = {};
+      try {
+        body = await req.json();
+      } catch {
+        // empty body
+      }
+
+      // Single-user instant webhook dispatch (e.g. Strava activity.create)
+      if (body.trigger === "webhook" && body.userId) {
+        const result = await syncUserActivities(admin, body.userId, "webhook");
+        return jsonResponse({ trigger: "webhook", result });
+      }
+
+      // Batch cron fallback
       const { data: profiles } = await admin
         .from("profiles")
         .select("id")
