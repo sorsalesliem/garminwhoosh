@@ -118,13 +118,22 @@ async function syncUserActivities(
 
     const { data: existingRows } = await admin
       .from("activities")
-      .select("mywhoosh_activity_id")
+      .select("id, mywhoosh_activity_id, status")
       .eq("user_id", userId)
       .not("mywhoosh_activity_id", "is", null);
 
-    const existingIds = new Set(
-      (existingRows ?? []).map((r: { mywhoosh_activity_id: string }) => r.mywhoosh_activity_id)
-    );
+    const existingByMwId = new Map<string, { id: string; status: string }>();
+    for (const r of (existingRows ?? []) as Array<{
+      id: string;
+      mywhoosh_activity_id: string;
+      status: string;
+    }>) {
+      // Prefer keeping a synced/duplicate record if multiple exist
+      const prev = existingByMwId.get(r.mywhoosh_activity_id);
+      if (!prev || prev.status === "failed") {
+        existingByMwId.set(r.mywhoosh_activity_id, { id: r.id, status: r.status });
+      }
+    }
 
     const deviceName = resolveGarminDeviceName(
       Number(p.garmin_product_id),
@@ -138,12 +147,13 @@ async function syncUserActivities(
       .single();
 
     for (const remote of remoteActivities) {
-      if (existingIds.has(remote.id)) {
+      const existing = existingByMwId.get(remote.id);
+      if (existing && existing.status !== "failed") {
         skipped++;
         continue;
       }
 
-      const activityId = crypto.randomUUID();
+      const activityId = existing?.id ?? crypto.randomUUID();
       const rawPath = `${userId}/raw/${activityId}.fit`;
       const patchedPath = `${userId}/patched/${activityId}.fit`;
 
@@ -188,7 +198,7 @@ async function syncUserActivities(
         const finalStatus =
           uploadOutcome.result.status === "duplicate" ? "duplicate" : "synced";
 
-        await admin.from("activities").insert({
+        const activityPayload = {
           id: activityId,
           user_id: userId,
           source: "mywhoosh_cloud",
@@ -213,12 +223,19 @@ async function syncUserActivities(
           patched_product_id: Number(p.garmin_product_id),
           garmin_upload_id: uploadOutcome.result.uploadId ?? null,
           status: finalStatus,
+          error_message: null,
           synced_at: new Date().toISOString(),
-        });
+        };
+
+        if (existing) {
+          await admin.from("activities").update(activityPayload).eq("id", activityId);
+        } else {
+          await admin.from("activities").insert(activityPayload);
+        }
 
         synced++;
       } catch (actErr) {
-        await admin.from("activities").insert({
+        const failPayload = {
           id: activityId,
           user_id: userId,
           source: "mywhoosh_cloud",
@@ -230,7 +247,12 @@ async function syncUserActivities(
           raw_fit_path: rawPath,
           status: "failed",
           error_message: actErr instanceof Error ? actErr.message : String(actErr),
-        });
+        };
+        if (existing) {
+          await admin.from("activities").update(failPayload).eq("id", activityId);
+        } else {
+          await admin.from("activities").insert(failPayload);
+        }
       }
     }
 
