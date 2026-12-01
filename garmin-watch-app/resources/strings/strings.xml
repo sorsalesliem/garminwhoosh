@@ -1,0 +1,6 @@
+<strings>
+    <string id="AppName">GarminWhoosh</string>
+    <string id="TokenTitle">Watch Sync Token</string>
+    <string id="TokenPrompt">Paste your Watch Sync Token from GarminWhoosh Dashboard</string>
+    <string id="EndpointTitle">Sync Endpoint URL</string>
+</strings>

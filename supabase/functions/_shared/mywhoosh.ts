@@ -4,6 +4,7 @@ export interface MyWhooshSecret {
   accessToken?: string;
   refreshToken?: string;
   whooshId?: string;
+  deviceId?: string;
   expiresAt?: number;
 }
 
@@ -31,64 +32,110 @@ function parseDurationString(raw: unknown): number | null {
   return null;
 }
 
+function decodeJwtExpMs(token: string): number | undefined {
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return undefined;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp === "number" && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000;
+    }
+  } catch {
+    // ignore non-JWT tokens
+  }
+  return undefined;
+}
+
 export async function loginMyWhoosh(
   email: string,
-  password: string
+  password: string,
+  existingDeviceId?: string
 ): Promise<MyWhooshSecret> {
-  const res = await fetch(LOGIN_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({
-      Username: email,
-      Password: password,
-      Platform: "Android",
-      Action: 1001,
-      CorrelationId: crypto.randomUUID(),
-      DeviceId: crypto.randomUUID(),
-      Authorization: "",
-    }),
-  });
+  const deviceId = existingDeviceId || crypto.randomUUID();
+  const platforms = ["Web", "Android"];
+  let lastError = "MyWhoosh login failed.";
 
-  const text = await res.text();
-  let result: {
-    Success?: boolean;
-    Message?: string;
-    AccessToken?: string;
-    RefreshToken?: string;
-    WhooshId?: string;
-  } = {};
-  try {
-    result = JSON.parse(text);
-  } catch {
-    throw new Error(`MyWhoosh login returned non-JSON (HTTP ${res.status})`);
+  for (const platform of platforms) {
+    const res = await fetch(LOGIN_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        Username: email,
+        Password: password,
+        Platform: platform,
+        Action: 1001,
+        CorrelationId: crypto.randomUUID(),
+        DeviceId: deviceId,
+        Authorization: "",
+      }),
+    });
+
+    const text = await res.text();
+    let result: {
+      Success?: boolean;
+      Message?: string;
+      AccessToken?: string;
+      RefreshToken?: string;
+      WhooshId?: string;
+    } = {};
+    try {
+      result = JSON.parse(text);
+    } catch {
+      lastError = `MyWhoosh login returned non-JSON (HTTP ${res.status})`;
+      continue;
+    }
+
+    if (res.ok && result.Success !== false && result.AccessToken) {
+      return {
+        email,
+        password,
+        accessToken: result.AccessToken,
+        refreshToken: result.RefreshToken,
+        whooshId: result.WhooshId,
+        deviceId,
+        expiresAt:
+          decodeJwtExpMs(result.AccessToken) ?? Date.now() + 1000 * 60 * 60 * 24 * 7,
+      };
+    }
+
+    lastError = result.Message ?? `HTTP ${res.status}`;
+    // If invalid credentials, stop immediately
+    if (/invalid|password|incorrect|not found/i.test(lastError)) {
+      throw new Error(`MyWhoosh login failed: ${lastError}`);
+    }
   }
 
-  if (!res.ok || result.Success === false || !result.AccessToken) {
+  if (/already logged in/i.test(lastError)) {
     throw new Error(
-      `MyWhoosh login failed: ${result.Message ?? `HTTP ${res.status}`}`
+      "MyWhoosh session expired while the MyWhoosh app is open on another device. Close MyWhoosh on your PC/tablet, wait 10 seconds, and retry Sync Now (future syncs will reuse the cached token)."
     );
   }
 
-  return {
-    email,
-    password,
-    accessToken: result.AccessToken,
-    refreshToken: result.RefreshToken,
-    whooshId: result.WhooshId,
-    expiresAt: Date.now() + 1000 * 60 * 50,
-  };
+  throw new Error(`MyWhoosh login failed: ${lastError}`);
 }
 
 export async function ensureMyWhooshSession(
   secret: MyWhooshSecret
-): Promise<MyWhooshSecret> {
-  if (secret.accessToken && secret.expiresAt && secret.expiresAt > Date.now() + 60_000) {
-    return secret;
+): Promise<{ secret: MyWhooshSecret; refreshed: boolean }> {
+  // Always prefer reusing the existing accessToken so we never collide with an active MyWhoosh ride.
+  // Only re-login if there is no token at all.
+  if (secret.accessToken) {
+    return { secret, refreshed: false };
   }
-  return await loginMyWhoosh(secret.email, secret.password);
+  const fresh = await loginMyWhoosh(secret.email, secret.password, secret.deviceId);
+  return { secret: fresh, refreshed: true };
+}
+
+export class MyWhooshAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MyWhooshAuthError";
+  }
 }
 
 export async function listMyWhooshActivities(
@@ -96,7 +143,7 @@ export async function listMyWhooshActivities(
   limit = 15
 ): Promise<MyWhooshRemoteActivity[]> {
   if (!secret.accessToken) {
-    throw new Error("MyWhoosh access token missing.");
+    throw new MyWhooshAuthError("MyWhoosh access token missing.");
   }
 
   const activities: MyWhooshRemoteActivity[] = [];
@@ -115,6 +162,9 @@ export async function listMyWhooshActivities(
     });
 
     const text = await res.text();
+    if (res.status === 401 || res.status === 403) {
+      throw new MyWhooshAuthError(`MyWhoosh token expired (HTTP ${res.status})`);
+    }
     if (!res.ok) {
       throw new Error(
         `MyWhoosh activities fetch failed (HTTP ${res.status}): ${text.slice(0, 200)}`
@@ -153,7 +203,6 @@ export async function listMyWhooshActivities(
         title: item.title?.trim() || "MyWhoosh Ride",
         startedAt,
         durationSeconds: parseDurationString(item.rideDuration),
-        // MyWhoosh returns distance in km
         distanceMeters:
           typeof item.distance === "number" && item.distance > 0
             ? Math.round(item.distance * 1000)
@@ -175,7 +224,7 @@ export async function downloadMyWhooshFit(
   activity: MyWhooshRemoteActivity
 ): Promise<Uint8Array> {
   if (!secret.accessToken) {
-    throw new Error("MyWhoosh access token missing.");
+    throw new MyWhooshAuthError("MyWhoosh access token missing.");
   }
 
   const res = await fetch(`${ACTIVITIES_BASE}/rider/profile/download-activity-file`, {
@@ -189,6 +238,9 @@ export async function downloadMyWhooshFit(
   });
 
   const text = await res.text();
+  if (res.status === 401 || res.status === 403) {
+    throw new MyWhooshAuthError(`MyWhoosh token expired (HTTP ${res.status})`);
+  }
   if (!res.ok) {
     throw new Error(
       `MyWhoosh FIT link request failed (HTTP ${res.status}): ${text.slice(0, 200)}`

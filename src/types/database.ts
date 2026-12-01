@@ -13,6 +13,7 @@ export interface Profile {
   set_virtual_cycling: boolean;
   strava_athlete_id: string | null;
   strava_subscription_id: string | null;
+  watch_sync_token: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -64,7 +65,7 @@ export interface Activity {
 export interface SyncLog {
   id: string;
   user_id: string;
-  trigger_type: "cron" | "manual" | "upload" | "webhook";
+  trigger_type: "cron" | "manual" | "upload" | "webhook" | "watch";
   status: "started" | "success" | "partial" | "failed";
   activities_found: number;
   activities_synced: number;

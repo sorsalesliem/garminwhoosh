@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "GarminWhoosh — Automatic MyWhoosh to Garmin Connect Sync",
   description:
-    "Sync MyWhoosh cycling activities to Garmin Connect automatically with native Garmin FIT device headers for Cycling VO2 Max, Training Load, and Training Status.",
+    "Sync MyWhoosh indoor cycling activities to Garmin Connect automatically with native Garmin device profiles and clean ride telemetry.",
 };
 
 export default function RootLayout({

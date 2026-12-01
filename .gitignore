@@ -29,6 +29,12 @@ next-env.d.ts
 
 # supabase local
 supabase/.temp
+
+# garmin connect iq local keys & builds
+garmin-watch-app/.local/
+garmin-watch-app/bin/
+*.der
+*.prg
 /dist/
 .vinext/
 .cloudflare/

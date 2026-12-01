@@ -9,6 +9,8 @@ import {
   downloadMyWhooshFit,
   ensureMyWhooshSession,
   listMyWhooshActivities,
+  loginMyWhoosh,
+  MyWhooshAuthError,
   type MyWhooshSecret,
 } from "../_shared/mywhoosh.ts";
 import {
@@ -41,7 +43,7 @@ const DEVICE_NAMES: Record<string, string> = {
 async function syncUserActivities(
   admin: ReturnType<typeof createClient>,
   userId: string,
-  triggerType: "cron" | "manual" | "webhook"
+  triggerType: "cron" | "manual" | "webhook" | "watch"
 ) {
   const { data: logRow } = await admin
     .from("sync_logs")
@@ -74,8 +76,9 @@ async function syncUserActivities(
     let mwSecret = JSON.parse(rawMw as string) as MyWhooshSecret;
     let garminSecret = JSON.parse(rawGarmin as string) as GarminStoredSecret;
 
-    // 1. Refresh MyWhoosh session if needed & fetch recent rides
-    mwSecret = await ensureMyWhooshSession(mwSecret);
+    // 1. Reuse cached MyWhoosh token first; only re-login if service14 returns 401/403
+    const { secret: initialMw, refreshed: initialRefreshed } = await ensureMyWhooshSession(mwSecret);
+    mwSecret = initialMw;
     const { data: mwConn } = await admin
       .from("connections")
       .select("id")
@@ -83,7 +86,7 @@ async function syncUserActivities(
       .eq("provider", "mywhoosh")
       .single();
 
-    if (mwConn?.id) {
+    if (initialRefreshed && mwConn?.id) {
       await admin.rpc("gw_upsert_secret", {
         p_connection_id: mwConn.id,
         p_user_id: userId,
@@ -92,7 +95,25 @@ async function syncUserActivities(
       });
     }
 
-    const remoteActivities = await listMyWhooshActivities(mwSecret, 15);
+    let remoteActivities;
+    try {
+      remoteActivities = await listMyWhooshActivities(mwSecret, 15);
+    } catch (err) {
+      if (err instanceof MyWhooshAuthError) {
+        mwSecret = await loginMyWhoosh(mwSecret.email, mwSecret.password, mwSecret.deviceId);
+        if (mwConn?.id) {
+          await admin.rpc("gw_upsert_secret", {
+            p_connection_id: mwConn.id,
+            p_user_id: userId,
+            p_provider: "mywhoosh",
+            p_secret_json: JSON.stringify(mwSecret),
+          });
+        }
+        remoteActivities = await listMyWhooshActivities(mwSecret, 15);
+      } else {
+        throw err;
+      }
+    }
     found = remoteActivities.length;
 
     const { data: existingRows } = await admin
@@ -264,6 +285,37 @@ Deno.serve(async (req: Request) => {
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const admin = createClient(supabaseUrl, serviceRoleKey);
+
+    // Garmin Connect IQ Watch trigger via personal x-watch-token header
+    const watchToken = req.headers.get("x-watch-token")?.trim();
+    if (watchToken) {
+      const { data: watchProfile, error: wpErr } = await admin
+        .from("profiles")
+        .select("id")
+        .eq("watch_sync_token", watchToken)
+        .single();
+
+      if (wpErr || !watchProfile) {
+        return errorResponse("Invalid watch sync token", 401);
+      }
+
+      const result = await syncUserActivities(admin, watchProfile.id, "watch");
+      return jsonResponse(
+        {
+          status: result.status,
+          synced: result.synced,
+          skipped: result.skipped,
+          found: result.found,
+          message:
+            result.status === "failed"
+              ? result.error ?? "Sync failed"
+              : result.synced > 0
+              ? `Synced ${result.synced} new ride(s)!`
+              : "Up to date (0 new)",
+        },
+        result.status === "failed" ? 400 : 200
+      );
+    }
 
     const cronHeader = req.headers.get("x-cron-secret");
     if (cronHeader) {

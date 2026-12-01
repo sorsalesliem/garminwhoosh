@@ -1,0 +1,8 @@
+<settings>
+    <setting propertyKey="@Properties.watchSyncToken" title="@Strings.TokenTitle" prompt="@Strings.TokenPrompt">
+        <settingConfig type="alphaNumeric" required="true" />
+    </setting>
+    <setting propertyKey="@Properties.syncEndpoint" title="@Strings.EndpointTitle">
+        <settingConfig type="url" required="true" />
+    </setting>
+</settings>

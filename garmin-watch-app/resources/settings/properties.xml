@@ -1,0 +1,4 @@
+<properties>
+    <property id="watchSyncToken" type="string"></property>
+    <property id="syncEndpoint" type="string">https://psttxpqsfiycpwiiuajz.supabase.co/functions/v1/sync-worker</property>
+</properties>

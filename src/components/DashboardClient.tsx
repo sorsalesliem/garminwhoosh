@@ -119,6 +119,8 @@ export default function DashboardClient({
   const [stravaClientSecret, setStravaClientSecret] = useState("");
   const [savingStrava, setSavingStrava] = useState(false);
   const [registeringWebhook, setRegisteringWebhook] = useState(false);
+  const [showWatchToken, setShowWatchToken] = useState(false);
+  const [regeneratingToken, setRegeneratingToken] = useState(false);
 
   const mywhooshConn = connections.find((c) => c.provider === "mywhoosh");
   const garminConn = connections.find((c) => c.provider === "garmin");
@@ -522,6 +524,41 @@ export default function DashboardClient({
     } finally {
       setRegisteringWebhook(false);
     }
+  }
+
+  async function handleRegenerateWatchToken() {
+    setRegeneratingToken(true);
+    setBanner(null);
+    try {
+      const bytes = new Uint8Array(20);
+      crypto.getRandomValues(bytes);
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      const nextToken = `gw_watch_${hex}`;
+      const { error } = await supabase
+        .from("profiles")
+        .update({ watch_sync_token: nextToken })
+        .eq("id", userId);
+      if (error) throw new Error(error.message);
+      setProfile((p) => ({ ...p, watch_sync_token: nextToken }));
+      setShowWatchToken(true);
+      setBanner({
+        type: "success",
+        text: "New Watch Sync Token generated! Update it in your Garmin Connect IQ app settings.",
+      });
+    } catch (err) {
+      setBanner({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to regenerate token",
+      });
+    } finally {
+      setRegeneratingToken(false);
+    }
+  }
+
+  async function handleCopyWatchToken() {
+    if (!profile.watch_sync_token) return;
+    await navigator.clipboard.writeText(profile.watch_sync_token);
+    setBanner({ type: "success", text: "Watch Sync Token copied to clipboard." });
   }
 
   async function handleSignOut() {
@@ -967,6 +1004,67 @@ export default function DashboardClient({
                       : "Register Strava Webhook"}
                   </button>
                 </form>
+              </div>
+            </div>
+
+            {/* Garmin Watch App (Connect IQ) Card */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-white">
+                    Garmin Watch App (Connect IQ)
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Press START on your Garmin watch to immediately check MyWhoosh and
+                    sync new rides to Garmin Connect over Bluetooth.
+                  </p>
+                </div>
+                <span className="rounded-full bg-cyan-500/15 px-2.5 py-1 text-xs font-semibold text-cyan-300">
+                  Monkey C Ready
+                </span>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-300">
+                    Your Personal Watch Sync Token
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowWatchToken((v) => !v)}
+                      className="rounded-md border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                    >
+                      {showWatchToken ? "Hide" : "Reveal"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyWatchToken}
+                      className="rounded-md bg-cyan-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-cyan-300"
+                    >
+                      Copy Token
+                    </button>
+                    <button
+                      type="button"
+                      disabled={regeneratingToken}
+                      onClick={handleRegenerateWatchToken}
+                      className="rounded-md border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {regeneratingToken ? "..." : "Regenerate"}
+                    </button>
+                  </div>
+                </div>
+                <code className="block overflow-x-auto rounded-lg bg-slate-900 px-3 py-2 font-mono text-xs text-cyan-300">
+                  {profile.watch_sync_token
+                    ? showWatchToken
+                      ? profile.watch_sync_token
+                      : `${profile.watch_sync_token.slice(0, 14)}••••••••••••••••••••••••`
+                    : "Not generated yet"}
+                </code>
+                <p className="text-[11px] text-slate-500">
+                  Paste this token into the GarminWhoosh Connect IQ app settings (source
+                  included in <code className="text-slate-300">garmin-watch-app/</code>).
+                </p>
               </div>
             </div>
 
