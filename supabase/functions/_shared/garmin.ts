@@ -247,6 +247,33 @@ async function exchangeTicketForOAuth1(
 export async function exchangeOAuth1ForOAuth2(
   oauth1: GarminOAuth1Token
 ): Promise<GarminOAuth2Token> {
+  // 1. Prefer Cloudflare Worker edge proxy to avoid Garmin 429 blocks on AWS datacenter IPs
+  const proxyUrl =
+    Deno.env.get("GARMIN_REFRESH_PROXY_URL") ??
+    "https://garminwhoosh.mark-587.workers.dev/api/garmin/refresh";
+  try {
+    const proxyHeaders: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    const proxySecret = Deno.env.get("GARMIN_REFRESH_SECRET");
+    if (proxySecret) proxyHeaders["x-refresh-secret"] = proxySecret;
+
+    const proxyRes = await fetch(proxyUrl, {
+      method: "POST",
+      headers: proxyHeaders,
+      body: JSON.stringify({ oauth1 }),
+    });
+    if (proxyRes.ok) {
+      const data = (await proxyRes.json()) as { oauth2?: GarminOAuth2Token };
+      if (data?.oauth2?.accessToken) {
+        return data.oauth2;
+      }
+    }
+  } catch {
+    // Fall through to direct exchange
+  }
+
+  // 2. Direct fallback
   const consumer = await getOAuthConsumer();
   const url = `https://connectapi.${oauth1.domain}/oauth-service/oauth/exchange/user/2.0`;
   const bodyParams: Record<string, string> = {};

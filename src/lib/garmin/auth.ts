@@ -214,7 +214,7 @@ async function exchangeTicketForOAuth1(
   };
 }
 
-async function exchangeOAuth1ForOAuth2(
+export async function exchangeOAuth1ForOAuth2(
   oauth1: GarminOAuth1Token
 ): Promise<GarminOAuth2Token> {
   const consumer = await getOAuthConsumer();
@@ -222,39 +222,56 @@ async function exchangeOAuth1ForOAuth2(
   const bodyParams: Record<string, string> = {};
   if (oauth1.mfaToken) bodyParams.mfa_token = oauth1.mfaToken;
 
-  const authHeader = await buildOAuth1Header({
-    method: "POST",
-    url,
-    bodyParams,
-    consumerKey: consumer.consumer_key,
-    consumerSecret: consumer.consumer_secret,
-    token: oauth1.oauthToken,
-    tokenSecret: oauth1.oauthTokenSecret,
-  });
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: authHeader,
-      "Content-Type": "application/x-www-form-urlencoded",
-      "User-Agent": GARMIN_USER_AGENT,
-    },
-    body: new URLSearchParams(bodyParams).toString(),
-  });
-  if (!res.ok) {
-    throw new Error(`Garmin OAuth2 exchange failed (${res.status})`);
+  const userAgents = ["com.garmin.android.apps.connectmobile", GARMIN_USER_AGENT];
+  let lastStatus = 0;
+  let lastText = "";
+
+  for (const ua of userAgents) {
+    const authHeader = await buildOAuth1Header({
+      method: "POST",
+      url,
+      bodyParams,
+      consumerKey: consumer.consumer_key,
+      consumerSecret: consumer.consumer_secret,
+      token: oauth1.oauthToken,
+      tokenSecret: oauth1.oauthTokenSecret,
+    });
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": ua,
+      },
+      body: new URLSearchParams(bodyParams).toString(),
+    });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        access_token: string;
+        refresh_token?: string;
+        token_type?: string;
+        expires_in?: number | string;
+        refresh_token_expires_in?: number | string;
+      };
+      const expiresIn = Number(json.expires_in ?? 3600);
+      const refreshExpiresIn = json.refresh_token_expires_in
+        ? Number(json.refresh_token_expires_in)
+        : undefined;
+      return {
+        accessToken: json.access_token,
+        refreshToken: json.refresh_token,
+        tokenType: json.token_type ?? "Bearer",
+        expiresAt: Date.now() + expiresIn * 1000,
+        refreshExpiresAt: refreshExpiresIn
+          ? Date.now() + refreshExpiresIn * 1000
+          : undefined,
+      };
+    }
+    lastStatus = res.status;
+    lastText = await res.text();
   }
-  const json = await res.json();
-  const expiresIn = Number(json.expires_in ?? 3600);
-  const refreshExpiresIn = json.refresh_token_expires_in
-    ? Number(json.refresh_token_expires_in)
-    : undefined;
-  return {
-    accessToken: json.access_token,
-    refreshToken: json.refresh_token,
-    tokenType: json.token_type ?? "Bearer",
-    expiresAt: Date.now() + expiresIn * 1000,
-    refreshExpiresAt: refreshExpiresIn ? Date.now() + refreshExpiresIn * 1000 : undefined,
-  };
+
+  throw new Error(`Garmin OAuth2 exchange failed (${lastStatus}): ${lastText.slice(0, 200)}`);
 }
 
 export async function initiateGarminLoginLocal(
