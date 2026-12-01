@@ -5,11 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, Loader2, Watch } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { GarminWhooshLogo } from "@/components/Logo";
+import { WhooshSyncLogo } from "@/components/Logo";
 
 const SLIDES = [
   {
-    eyebrow: "GARMINWHOOSH",
+    eyebrow: "WHOOSHSYNC",
     title: "One sync. Every ride.",
     body: "Connect MyWhoosh and Garmin Connect once — every indoor ride flows automatically into your training log.",
   },
@@ -114,16 +114,16 @@ function LoginForm() {
 
           {/* Top Brand */}
           <Link href="/" className="relative z-10 inline-flex items-center gap-2.5">
-            <GarminWhooshLogo size={34} />
+            <WhooshSyncLogo size={34} />
             <span className="text-lg font-bold tracking-tight text-white">
-              GarminWhoosh
+              WhooshSync
             </span>
           </Link>
 
           {/* Center Feature Copy */}
           <div className="relative z-10 my-10">
             <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-400/25 bg-emerald-400/10">
-              <GarminWhooshLogo size={26} />
+              <WhooshSyncLogo size={26} />
             </div>
 
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
@@ -174,9 +174,9 @@ function LoginForm() {
             </h1>
             <p className="mt-1.5 text-sm text-slate-500">
               {mode === "signin"
-                ? "Enter your account details to continue to GarminWhoosh."
+                ? "Enter your account details to continue to WhooshSync."
                 : mode === "signup"
-                ? "Create your GarminWhoosh account to start syncing rides."
+                ? "Create your WhooshSync account to start syncing rides."
                 : "Enter your email and we will send you a reset link."}
             </p>
 
@@ -309,7 +309,7 @@ function LoginForm() {
           {/* Bottom Watch App Card */}
           <div className="mt-7 flex items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-3">
             <div className="flex items-center gap-3">
-              <GarminWhooshLogo size={34} className="shrink-0" />
+              <WhooshSyncLogo size={34} className="shrink-0" />
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Watch Companion

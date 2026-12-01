@@ -3,7 +3,7 @@ interface LogoProps {
   className?: string;
 }
 
-export function GarminWhooshLogo({ size = 36, className = "" }: LogoProps) {
+export function WhooshSyncLogo({ size = 36, className = "" }: LogoProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -11,7 +11,7 @@ export function GarminWhooshLogo({ size = 36, className = "" }: LogoProps) {
       height={size}
       viewBox="0 0 64 64"
       fill="none"
-      aria-label="GarminWhoosh logo"
+      aria-label="WhooshSync logo"
       className={className}
     >
       <defs>

@@ -75,7 +75,7 @@ class GarminWhooshView extends WatchUi.View {
             cx,
             (h * 0.22).toNumber(),
             Graphics.FONT_SMALL,
-            "GarminWhoosh",
+            "WhooshSync",
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
         );
 

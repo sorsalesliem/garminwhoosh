@@ -10,7 +10,7 @@ import {
   Cpu,
   Download,
   Heart,
-  Link2,
+  History,
   Loader2,
   LogOut,
   RefreshCw,
@@ -22,7 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { GarminWhooshLogo } from "@/components/Logo";
+import { WhooshSyncLogo } from "@/components/Logo";
 import {
   GARMIN_DEVICE_CATEGORIES,
   GARMIN_DEVICE_PRESETS,
@@ -39,7 +39,7 @@ interface DashboardClientProps {
   initialSyncLogs: SyncLog[];
 }
 
-type TabKey = "connections" | "activities" | "upload" | "settings";
+type TabKey = "activities" | "logs" | "settings";
 
 function formatDuration(sec: number | null): string {
   if (!sec || sec <= 0) return "—";
@@ -78,7 +78,7 @@ export default function DashboardClient({
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
-  const [activeTab, setActiveTab] = useState<TabKey>("connections");
+  const [activeTab, setActiveTab] = useState<TabKey>("activities");
   const [profile, setProfile] = useState<Profile>(initialProfile);
   const [connections, setConnections] = useState<Connection[]>(initialConnections);
   const [activities, setActivities] = useState<Activity[]>(initialActivities);
@@ -575,10 +575,10 @@ export default function DashboardClient({
       <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <GarminWhooshLogo size={38} className="shrink-0" />
+            <WhooshSyncLogo size={38} className="shrink-0" />
             <div>
               <h1 className="text-base font-bold tracking-tight text-white">
-                GarminWhoosh
+                WhooshSync
               </h1>
               <p className="text-xs text-slate-400">{userEmail}</p>
             </div>
@@ -691,34 +691,349 @@ export default function DashboardClient({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-800 pb-3">
-          {(
-            [
-              { key: "connections", label: "Connections & Sync", icon: Link2 },
-              { key: "activities", label: `Activities (${activities.length})`, icon: ActivityIcon },
-              { key: "upload", label: "Manual FIT Patcher", icon: CloudUpload },
-              { key: "settings", label: "Garmin Device & VO2 Max", icon: Settings },
-            ] as const
-          ).map(({ key, label, icon: Icon }) => (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                {
+                  key: "activities",
+                  label: `Synced Rides (${activities.length})`,
+                  icon: ActivityIcon,
+                },
+                {
+                  key: "logs",
+                  label: "Sync Logs & Upload",
+                  icon: History,
+                },
+                {
+                  key: "settings",
+                  label: "Settings",
+                  icon: Settings,
+                },
+              ] as const
+            ).map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                  activeTab === key
+                    ? "bg-slate-800 text-cyan-300"
+                    : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+                {key === "settings" && !bothConnected && (
+                  <span
+                    className="h-2 w-2 rounded-full bg-amber-400"
+                    title="Account setup required"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+
+          {!bothConnected && activeTab !== "settings" && (
             <button
-              key={key}
               type="button"
-              onClick={() => setActiveTab(key)}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
-                activeTab === key
-                  ? "bg-slate-800 text-cyan-300"
-                  : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
-              }`}
+              onClick={() => setActiveTab("settings")}
+              className="text-xs font-medium text-amber-300 hover:text-amber-200"
             >
-              <Icon className="h-4 w-4" />
-              {label}
+              Finish connecting accounts in Settings →
             </button>
-          ))}
+          )}
         </div>
 
-        {/* TAB 1: CONNECTIONS */}
-        {activeTab === "connections" && (
+        {/* TAB 1 (MAIN): SYNCED RIDES */}
+        {activeTab === "activities" && (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-white">Synced Rides</h2>
+                <p className="text-xs text-slate-400">
+                  Your recent MyWhoosh rides patched and synced to Garmin Connect
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("logs")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
+              >
+                <Upload className="h-3.5 w-3.5 text-cyan-400" />
+                Manual Upload
+              </button>
+            </div>
+
+            {activities.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-800 py-12 text-center">
+                <p className="text-sm text-slate-400">No rides synced yet.</p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {!bothConnected && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("settings")}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-300"
+                    >
+                      <Settings className="h-3.5 w-3.5" />
+                      Connect MyWhoosh &amp; Garmin
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("logs")}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-slate-700"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Manual FIT Upload
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400">
+                      <th className="pb-3 pr-4 font-medium">Ride</th>
+                      <th className="pb-3 pr-4 font-medium">Time / Dist</th>
+                      <th className="pb-3 pr-4 font-medium">Power (Avg / NP)</th>
+                      <th className="pb-3 pr-4 font-medium">HR</th>
+                      <th className="pb-3 pr-4 font-medium">Telemetry</th>
+                      <th className="pb-3 pr-4 font-medium">Status</th>
+                      <th className="pb-3 text-right font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {activities.map((act) => (
+                      <tr key={act.id} className="hover:bg-slate-800/30">
+                        <td className="py-3.5 pr-4">
+                          <p className="font-semibold text-white">{act.title}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {formatDate(act.started_at)} ·{" "}
+                            {act.patched_device_name ?? "Unpatched"}
+                          </p>
+                        </td>
+                        <td className="py-3.5 pr-4 text-slate-300">
+                          <div>{formatDuration(act.duration_seconds)}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {formatDistance(act.distance_meters)}
+                          </div>
+                        </td>
+                        <td className="py-3.5 pr-4 text-slate-200">
+                          {act.avg_power_watts ? `${act.avg_power_watts} W` : "—"}
+                          {act.normalized_power_watts ? (
+                            <span className="ml-1 text-cyan-300">
+                              / {act.normalized_power_watts} NP
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-3.5 pr-4 text-slate-300">
+                          {act.avg_hr_bpm ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Heart className="h-3 w-3 text-rose-400" />
+                              {act.avg_hr_bpm} bpm
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="py-3.5 pr-4">
+                          {act.vo2max_eligible ? (
+                            <span
+                              title={act.vo2max_eligibility_notes ?? ""}
+                              className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Verified
+                            </span>
+                          ) : (
+                            <span
+                              title={act.vo2max_eligibility_notes ?? ""}
+                              className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300"
+                            >
+                              <AlertTriangle className="h-3 w-3" />
+                              Check Data
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 pr-4">
+                          <span
+                            title={act.error_message ?? ""}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                              act.status === "synced"
+                                ? "bg-emerald-500/15 text-emerald-300"
+                                : act.status === "duplicate"
+                                ? "bg-cyan-500/15 text-cyan-300"
+                                : act.status === "failed"
+                                ? "bg-rose-500/15 text-rose-300"
+                                : "bg-slate-800 text-slate-300"
+                            }`}
+                          >
+                            {act.status === "failed" && <XCircle className="h-3 w-3" />}
+                            {act.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {act.patched_fit_path && (
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadPatched(act)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                              >
+                                <Download className="h-3 w-3" />
+                                .FIT
+                              </button>
+                            )}
+                            {(act.status === "failed" || act.status === "patched") && (
+                              <button
+                                type="button"
+                                disabled={retryingId === act.id}
+                                onClick={() => handleRetryGarmin(act.id)}
+                                className="inline-flex items-center gap-1 rounded-md bg-cyan-500/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/30 disabled:opacity-50"
+                              >
+                                <RefreshCw
+                                  className={`h-3 w-3 ${
+                                    retryingId === act.id ? "animate-spin" : ""
+                                  }`}
+                                />
+                                Push
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: SYNC LOGS & MANUAL UPLOAD */}
+        {activeTab === "logs" && (
+          <div className="grid gap-6 lg:grid-cols-5">
+            {/* Sync History */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 lg:col-span-3">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-bold text-white">Sync Logs</h2>
+                  <p className="text-xs text-slate-400">
+                    Recent manual, webhook, and watch sync attempts
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                  <Shield className="h-3.5 w-3.5 text-cyan-400" />
+                  Encrypted at rest
+                </span>
+              </div>
+              {syncLogs.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No sync runs yet. Connect both accounts in Settings and click &ldquo;Sync
+                  Now&rdquo;, or upload a .fit file manually.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {syncLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-4 py-2.5 text-xs"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            log.status === "success"
+                              ? "bg-emerald-400"
+                              : log.status === "failed"
+                              ? "bg-rose-400"
+                              : "bg-cyan-400"
+                          }`}
+                        />
+                        <span className="font-medium uppercase text-slate-400">
+                          {log.trigger_type === "cron" ? "AUTO" : log.trigger_type}
+                        </span>
+                        <span className="text-slate-200">{log.message ?? log.status}</span>
+                      </div>
+                      <span className="text-slate-500">{formatDate(log.started_at)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Manual FIT Uploader */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 lg:col-span-2">
+              <h2 className="text-base font-bold text-white">Manual FIT Upload</h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Fallback if automatic sync fails. Upload a MyWhoosh{" "}
+                <code className="text-cyan-300">.fit</code> file to patch it as{" "}
+                <strong>{currentPreset.name}</strong> and push it straight to Garmin
+                Connect.
+              </p>
+
+              <form onSubmit={handleManualFitUpload} className="mt-5 space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                    Activity Title (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    placeholder="e.g., MyWhoosh Arabia Tempo Ride"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                    Select .FIT File
+                  </label>
+                  <input
+                    type="file"
+                    accept=".fit,application/octet-stream"
+                    required
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                    className="block w-full rounded-lg border border-dashed border-slate-700 bg-slate-950 p-4 text-xs text-slate-300 file:mr-4 file:rounded-md file:border-0 file:bg-cyan-400 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-950 hover:file:bg-cyan-300"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2.5 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={uploadToGarmin}
+                    onChange={(e) => setUploadToGarmin(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-600 bg-slate-950 accent-cyan-400"
+                  />
+                  Automatically upload patched FIT file to Garmin Connect
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={uploadingFit || !selectedFile}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 hover:opacity-95 disabled:opacity-50"
+                >
+                  {uploadingFit ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CloudUpload className="h-4 w-4" />
+                  )}
+                  {uploadingFit
+                    ? "Patching & Processing..."
+                    : uploadToGarmin
+                    ? "Patch & Upload to Garmin Connect"
+                    : "Patch FIT & Save for Download"}
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: SETTINGS (CONNECTIONS, WEBHOOK, WATCH TOKEN, GARMIN DEVICE) */}
+        {activeTab === "settings" && (
           <div className="space-y-8">
+            {/* Account Connections */}
             <div className="grid gap-6 md:grid-cols-2">
               {/* MyWhoosh Card */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
@@ -726,7 +1041,7 @@ export default function DashboardClient({
                   <div>
                     <h2 className="text-base font-bold text-white">MyWhoosh Cloud</h2>
                     <p className="text-xs text-slate-400">
-                      Source account synced instantly via Strava webhook (or Sync Now)
+                      Source account synced via webhook, watch app, or Sync Now
                     </p>
                   </div>
                   <span
@@ -797,7 +1112,7 @@ export default function DashboardClient({
                   <div>
                     <h2 className="text-base font-bold text-white">Garmin Connect</h2>
                     <p className="text-xs text-slate-400">
-                      Destination with OAuth1/OAuth2 Vault persistence &amp; MFA
+                      Destination account with automatic OAuth token refresh &amp; MFA
                     </p>
                   </div>
                   <span
@@ -920,9 +1235,9 @@ export default function DashboardClient({
                     Strava Instant Webhook Trigger
                   </h2>
                   <p className="text-xs text-slate-400">
-                    Replaces cron polling: when MyWhoosh auto-uploads your ride to Strava,
-                    Strava pings GarminWhoosh immediately to pull, patch &amp; sync your .FIT
-                    file to Garmin Connect.
+                    When MyWhoosh auto-uploads your ride to Strava, Strava pings
+                    WhooshSync immediately to pull, patch &amp; sync your .FIT file to
+                    Garmin Connect.
                   </p>
                 </div>
                 <span
@@ -1062,496 +1377,232 @@ export default function DashboardClient({
                     : "Not generated yet"}
                 </code>
                 <p className="text-[11px] text-slate-500">
-                  Paste this token into the GarminWhoosh Connect IQ app settings (source
+                  Paste this token into the WhooshSync Connect IQ app settings (source
                   included in <code className="text-slate-300">garmin-watch-app/</code>).
                 </p>
               </div>
             </div>
 
-            {/* Sync History */}
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-              <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-white">Recent Sync Runs</h3>
-                <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-                  <Shield className="h-3.5 w-3.5 text-cyan-400" />
-                  Credentials encrypted via Supabase Vault
-                </span>
-              </div>
-              {syncLogs.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  No sync runs yet. Connect both accounts and click &ldquo;Sync Now&rdquo;,
-                  or upload a .fit file manually.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {syncLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-4 py-2.5 text-xs"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            log.status === "success"
-                              ? "bg-emerald-400"
-                              : log.status === "failed"
-                              ? "bg-rose-400"
-                              : "bg-cyan-400"
-                          }`}
-                        />
-                        <span className="font-medium uppercase text-slate-400">
-                          {log.trigger_type}
-                        </span>
-                        <span className="text-slate-200">{log.message ?? log.status}</span>
-                      </div>
-                      <span className="text-slate-500">{formatDate(log.started_at)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: ACTIVITIES */}
-        {activeTab === "activities" && (
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-            <div className="mb-4 flex items-center justify-between">
+            {/* Garmin Device Profile & FIT Patching Rules */}
+            <form
+              onSubmit={handleSaveSettings}
+              className="space-y-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-6"
+            >
               <div>
                 <h2 className="text-base font-bold text-white">
-                  Synced &amp; Patched Activities
+                  Garmin Device Profile &amp; FIT Patching Rules
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Every ride is checked for Cycling VO2 Max telemetry (Power + HR + Garmin
-                  device headers)
+                <p className="mt-1 text-xs text-slate-400">
+                  Garmin Connect only runs Firstbeat Cycling VO2 Max, Training Load, and
+                  Training Status on activities recorded by a supported Garmin device. For
+                  best Physio TrueUp results, match a Garmin device registered on your
+                  account.
                 </p>
               </div>
-            </div>
 
-            {activities.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-800 py-12 text-center">
-                <p className="text-sm text-slate-400">No activities processed yet.</p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("upload")}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-slate-700"
-                >
-                  <Upload className="h-3.5 w-3.5" />
-                  Try Manual FIT Patcher
-                </button>
+              <div className="space-y-4">
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="block text-xs font-medium text-slate-300">
+                      Garmin Device Preset ({GARMIN_DEVICE_PRESETS.length} official FIT SDK models)
+                    </label>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        currentPreset.supportsCyclingVo2Max
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-amber-500/15 text-amber-300"
+                      }`}
+                    >
+                      {currentPreset.supportsCyclingVo2Max
+                        ? "Cycling VO2 Max Ready"
+                        : "Limited VO2 Max"}
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={deviceSearch}
+                    onChange={(e) => setDeviceSearch(e.target.value)}
+                    placeholder="Filter devices (e.g. Edge 1050, Fenix 8, Forerunner 965, Instinct 3)..."
+                    className="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                  />
+                  <select
+                    value={profile.garmin_device_key}
+                    onChange={(e) => handlePresetChange(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                  >
+                    {GARMIN_DEVICE_CATEGORIES.map((category) => {
+                      const q = deviceSearch.trim().toLowerCase();
+                      const items = GARMIN_DEVICE_PRESETS.filter(
+                        (d) =>
+                          d.category === category &&
+                          (!q ||
+                            d.name.toLowerCase().includes(q) ||
+                            d.category.toLowerCase().includes(q) ||
+                            String(d.productId).includes(q))
+                      );
+                      if (items.length === 0) return null;
+                      return (
+                        <optgroup key={category} label={category}>
+                          {items.map((d) => (
+                            <option key={d.key} value={d.key}>
+                              {d.name} (ID: {d.productId})
+                              {d.supportsCyclingVo2Max ? " ★" : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      );
+                    })}
+                  </select>
+                  <p className="mt-1.5 text-[11px] text-cyan-300/80">
+                    {currentPreset.notes} (★ = full Cycling VO2 Max &amp; Training Status)
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                      Product ID
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      value={profile.garmin_product_id}
+                      onChange={(e) =>
+                        setProfile((p) => ({
+                          ...p,
+                          garmin_product_id: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                      Serial Number
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      value={profile.garmin_serial_number}
+                      onChange={(e) =>
+                        setProfile((p) => ({
+                          ...p,
+                          garmin_serial_number: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-300">
+                      Firmware Version
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={profile.garmin_software_version}
+                      onChange={(e) =>
+                        setProfile((p) => ({
+                          ...p,
+                          garmin_software_version: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                  <label className="flex items-start gap-3 text-xs text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={profile.auto_sync_enabled}
+                      onChange={(e) =>
+                        setProfile((p) => ({ ...p, auto_sync_enabled: e.target.checked }))
+                      }
+                      className="mt-0.5 h-4 w-4 accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-white">
+                        Enable Automatic Webhook Sync
+                      </strong>
+                      When Strava notifies WhooshSync of a new ride, automatically pull,
+                      patch &amp; upload your MyWhoosh .FIT file to Garmin Connect.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-3 text-xs text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={profile.fix_session_averages}
+                      onChange={(e) =>
+                        setProfile((p) => ({
+                          ...p,
+                          fix_session_averages: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 h-4 w-4 accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-white">
+                        Recompute Missing Session Power, NP &amp; HR Averages
+                      </strong>
+                      Fixes MyWhoosh FIT files that omit session summary fields or 30s
+                      Normalized Power.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-3 text-xs text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={profile.set_virtual_cycling}
+                      onChange={(e) =>
+                        setProfile((p) => ({
+                          ...p,
+                          set_virtual_cycling: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 h-4 w-4 accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-white">
+                        Classify as Virtual Cycling (sport=cycling, sub_sport=virtual_activity)
+                      </strong>
+                      Ensures Garmin classifies rides accurately while retaining Cycling
+                      VO2 Max eligibility.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-3 text-xs text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={profile.strip_temperature}
+                      onChange={(e) =>
+                        setProfile((p) => ({ ...p, strip_temperature: e.target.checked }))
+                      }
+                      className="mt-0.5 h-4 w-4 accent-cyan-400"
+                    />
+                    <span>
+                      <strong className="block text-white">
+                        Strip Bogus Indoor Temperature
+                      </strong>
+                      Removes fake 0°C / 25°C indoor temperature values written by MyWhoosh.
+                    </span>
+                  </label>
+                </div>
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="pb-3 pr-4 font-medium">Ride</th>
-                      <th className="pb-3 pr-4 font-medium">Time / Dist</th>
-                      <th className="pb-3 pr-4 font-medium">Power (Avg / NP)</th>
-                      <th className="pb-3 pr-4 font-medium">HR</th>
-                      <th className="pb-3 pr-4 font-medium">VO2 Max Check</th>
-                      <th className="pb-3 pr-4 font-medium">Status</th>
-                      <th className="pb-3 text-right font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/70">
-                    {activities.map((act) => (
-                      <tr key={act.id} className="hover:bg-slate-800/30">
-                        <td className="py-3.5 pr-4">
-                          <p className="font-semibold text-white">{act.title}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
-                            {formatDate(act.started_at)} ·{" "}
-                            {act.patched_device_name ?? "Unpatched"}
-                          </p>
-                        </td>
-                        <td className="py-3.5 pr-4 text-slate-300">
-                          <div>{formatDuration(act.duration_seconds)}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {formatDistance(act.distance_meters)}
-                          </div>
-                        </td>
-                        <td className="py-3.5 pr-4 text-slate-200">
-                          {act.avg_power_watts ? `${act.avg_power_watts} W` : "—"}
-                          {act.normalized_power_watts ? (
-                            <span className="ml-1 text-cyan-300">
-                              / {act.normalized_power_watts} NP
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="py-3.5 pr-4 text-slate-300">
-                          {act.avg_hr_bpm ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Heart className="h-3 w-3 text-rose-400" />
-                              {act.avg_hr_bpm} bpm
-                            </span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="py-3.5 pr-4">
-                          {act.vo2max_eligible ? (
-                            <span
-                              title={act.vo2max_eligibility_notes ?? ""}
-                              className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300"
-                            >
-                              <CheckCircle2 className="h-3 w-3" />
-                              Eligible
-                            </span>
-                          ) : (
-                            <span
-                              title={act.vo2max_eligibility_notes ?? ""}
-                              className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300"
-                            >
-                              <AlertTriangle className="h-3 w-3" />
-                              Check Data
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 pr-4">
-                          <span
-                            title={act.error_message ?? ""}
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                              act.status === "synced"
-                                ? "bg-emerald-500/15 text-emerald-300"
-                                : act.status === "duplicate"
-                                ? "bg-cyan-500/15 text-cyan-300"
-                                : act.status === "failed"
-                                ? "bg-rose-500/15 text-rose-300"
-                                : "bg-slate-800 text-slate-300"
-                            }`}
-                          >
-                            {act.status === "failed" && <XCircle className="h-3 w-3" />}
-                            {act.status}
-                          </span>
-                        </td>
-                        <td className="py-3.5 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            {act.patched_fit_path && (
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadPatched(act)}
-                                className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
-                              >
-                                <Download className="h-3 w-3" />
-                                .FIT
-                              </button>
-                            )}
-                            {(act.status === "failed" || act.status === "patched") && (
-                              <button
-                                type="button"
-                                disabled={retryingId === act.id}
-                                onClick={() => handleRetryGarmin(act.id)}
-                                className="inline-flex items-center gap-1 rounded-md bg-cyan-500/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/30 disabled:opacity-50"
-                              >
-                                <RefreshCw
-                                  className={`h-3 w-3 ${
-                                    retryingId === act.id ? "animate-spin" : ""
-                                  }`}
-                                />
-                                Push
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 3: MANUAL UPLOAD */}
-        {activeTab === "upload" && (
-          <div className="mx-auto max-w-2xl rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-            <h2 className="text-base font-bold text-white">
-              Manual MyWhoosh FIT Patcher &amp; Uploader
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Upload any <code className="text-cyan-300">.fit</code> file from MyWhoosh
-              to stamp it as <strong>{currentPreset.name}</strong>, recompute missing
-              Normalized Power &amp; HR session averages, verify VO2 Max eligibility, and
-              optionally push it straight to Garmin Connect.
-            </p>
-
-            <form onSubmit={handleManualFitUpload} className="mt-6 space-y-4">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                  Activity Title (optional)
-                </label>
-                <input
-                  type="text"
-                  value={uploadTitle}
-                  onChange={(e) => setUploadTitle(e.target.value)}
-                  placeholder="e.g., MyWhoosh Arabia Tempo Ride"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                  Select .FIT File
-                </label>
-                <input
-                  type="file"
-                  accept=".fit,application/octet-stream"
-                  required
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                  className="block w-full rounded-lg border border-dashed border-slate-700 bg-slate-950 p-4 text-xs text-slate-300 file:mr-4 file:rounded-md file:border-0 file:bg-cyan-400 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-950 hover:file:bg-cyan-300"
-                />
-              </div>
-
-              <label className="flex items-center gap-2.5 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={uploadToGarmin}
-                  onChange={(e) => setUploadToGarmin(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-600 bg-slate-950 accent-cyan-400"
-                />
-                Automatically upload patched FIT file to Garmin Connect after processing
-              </label>
 
               <button
                 type="submit"
-                disabled={uploadingFit || !selectedFile}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 hover:opacity-95 disabled:opacity-50"
+                disabled={savingSettings}
+                className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-60"
               >
-                {uploadingFit ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CloudUpload className="h-4 w-4" />
-                )}
-                {uploadingFit
-                  ? "Patching & Processing..."
-                  : uploadToGarmin
-                  ? "Patch & Upload to Garmin Connect"
-                  : "Patch FIT & Save for Download"}
+                {savingSettings && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Save Device &amp; Patching Settings
               </button>
             </form>
           </div>
-        )}
-
-        {/* TAB 4: GARMIN DEVICE & VO2 MAX SETTINGS */}
-        {activeTab === "settings" && (
-          <form
-            onSubmit={handleSaveSettings}
-            className="mx-auto max-w-2xl space-y-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-6"
-          >
-            <div>
-              <h2 className="text-base font-bold text-white">
-                Garmin Device Profile &amp; VO2 Max Rules
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Garmin Connect only runs Firstbeat Cycling VO2 Max, Training Load, and
-                Training Status on activities recorded by a supported Garmin device. For
-                best Physio TrueUp results, match a Garmin device registered on your
-                account.
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="block text-xs font-medium text-slate-300">
-                    Garmin Device Preset ({GARMIN_DEVICE_PRESETS.length} official FIT SDK models)
-                  </label>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      currentPreset.supportsCyclingVo2Max
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-amber-500/15 text-amber-300"
-                    }`}
-                  >
-                    {currentPreset.supportsCyclingVo2Max
-                      ? "Cycling VO2 Max Ready"
-                      : "Limited VO2 Max"}
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  value={deviceSearch}
-                  onChange={(e) => setDeviceSearch(e.target.value)}
-                  placeholder="Filter devices (e.g. Edge 1050, Fenix 8, Forerunner 965, Instinct 3)..."
-                  className="mb-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
-                />
-                <select
-                  value={profile.garmin_device_key}
-                  onChange={(e) => handlePresetChange(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
-                >
-                  {GARMIN_DEVICE_CATEGORIES.map((category) => {
-                    const q = deviceSearch.trim().toLowerCase();
-                    const items = GARMIN_DEVICE_PRESETS.filter(
-                      (d) =>
-                        d.category === category &&
-                        (!q ||
-                          d.name.toLowerCase().includes(q) ||
-                          d.category.toLowerCase().includes(q) ||
-                          String(d.productId).includes(q))
-                    );
-                    if (items.length === 0) return null;
-                    return (
-                      <optgroup key={category} label={category}>
-                        {items.map((d) => (
-                          <option key={d.key} value={d.key}>
-                            {d.name} (ID: {d.productId})
-                            {d.supportsCyclingVo2Max ? " ★" : ""}
-                          </option>
-                        ))}
-                      </optgroup>
-                    );
-                  })}
-                </select>
-                <p className="mt-1.5 text-[11px] text-cyan-300/80">
-                  {currentPreset.notes} (★ = full Cycling VO2 Max &amp; Training Status)
-                </p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                    Product ID
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={profile.garmin_product_id}
-                    onChange={(e) =>
-                      setProfile((p) => ({
-                        ...p,
-                        garmin_product_id: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                    Serial Number
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={profile.garmin_serial_number}
-                    onChange={(e) =>
-                      setProfile((p) => ({
-                        ...p,
-                        garmin_serial_number: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                    Firmware Version
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={profile.garmin_software_version}
-                    onChange={(e) =>
-                      setProfile((p) => ({
-                        ...p,
-                        garmin_software_version: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-                <label className="flex items-start gap-3 text-xs text-slate-200">
-                  <input
-                    type="checkbox"
-                    checked={profile.auto_sync_enabled}
-                    onChange={(e) =>
-                      setProfile((p) => ({ ...p, auto_sync_enabled: e.target.checked }))
-                    }
-                    className="mt-0.5 h-4 w-4 accent-cyan-400"
-                  />
-                  <span>
-                    <strong className="block text-white">
-                      Enable Automatic Webhook Sync
-                    </strong>
-                    When Strava notifies GarminWhoosh of a new ride, automatically pull,
-                    patch &amp; upload your MyWhoosh .FIT file to Garmin Connect.
-                  </span>
-                </label>
-
-                <label className="flex items-start gap-3 text-xs text-slate-200">
-                  <input
-                    type="checkbox"
-                    checked={profile.fix_session_averages}
-                    onChange={(e) =>
-                      setProfile((p) => ({
-                        ...p,
-                        fix_session_averages: e.target.checked,
-                      }))
-                    }
-                    className="mt-0.5 h-4 w-4 accent-cyan-400"
-                  />
-                  <span>
-                    <strong className="block text-white">
-                      Recompute Missing Session Power, NP &amp; HR Averages
-                    </strong>
-                    Fixes MyWhoosh FIT files that omit session summary fields or 30s
-                    Normalized Power.
-                  </span>
-                </label>
-
-                <label className="flex items-start gap-3 text-xs text-slate-200">
-                  <input
-                    type="checkbox"
-                    checked={profile.set_virtual_cycling}
-                    onChange={(e) =>
-                      setProfile((p) => ({
-                        ...p,
-                        set_virtual_cycling: e.target.checked,
-                      }))
-                    }
-                    className="mt-0.5 h-4 w-4 accent-cyan-400"
-                  />
-                  <span>
-                    <strong className="block text-white">
-                      Classify as Virtual Cycling (sport=cycling, sub_sport=virtual_activity)
-                    </strong>
-                    Ensures Garmin classifies rides accurately while retaining Cycling
-                    VO2 Max eligibility.
-                  </span>
-                </label>
-
-                <label className="flex items-start gap-3 text-xs text-slate-200">
-                  <input
-                    type="checkbox"
-                    checked={profile.strip_temperature}
-                    onChange={(e) =>
-                      setProfile((p) => ({ ...p, strip_temperature: e.target.checked }))
-                    }
-                    className="mt-0.5 h-4 w-4 accent-cyan-400"
-                  />
-                  <span>
-                    <strong className="block text-white">
-                      Strip Bogus Indoor Temperature
-                    </strong>
-                    Removes fake 0°C / 25°C indoor temperature values written by MyWhoosh.
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={savingSettings}
-              className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-60"
-            >
-              {savingSettings && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Save Device &amp; VO2 Max Settings
-            </button>
-          </form>
         )}
       </main>
     </div>

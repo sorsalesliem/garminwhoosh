@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "GarminWhoosh — Automatic MyWhoosh to Garmin Connect Sync",
+  title: "WhooshSync — Automatic MyWhoosh to Garmin Connect Sync",
   description:
     "Sync MyWhoosh indoor cycling activities to Garmin Connect automatically with native Garmin device profiles and clean ride telemetry.",
 };

@@ -19,7 +19,7 @@ class GarminWhooshGlanceView extends WatchUi.GlanceView {
             0,
             (h * 0.28).toNumber(),
             Graphics.FONT_GLANCE,
-            "GARMINWHOOSH",
+            "WHOOSHSYNC",
             Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER
         );
 

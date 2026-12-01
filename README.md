@@ -1,4 +1,4 @@
-# GarminWhoosh
+# WhooshSync
 
 Multi-user web application built on **Next.js** and **Supabase** that automatically syncs **MyWhoosh** cycling activities to **Garmin Connect** with properly patched Garmin FIT device metadata so Garmin calculates **Cycling VO2 Max**, **Training Load**, and **Training Status**.
 
@@ -10,7 +10,7 @@ Multi-user web application built on **Next.js** and **Supabase** that automatica
 - **Storage**: Private `fit-files` bucket storing raw and patched `.fit` files scoped per user
 - **Edge Functions**:
   - `connect-provider`: Links MyWhoosh and Garmin Connect (with full 2-step MFA support)
-  - `sync-worker`: Polls MyWhoosh cloud, patches FIT files, and uploads to Garmin Connect (triggered manually or every 15 minutes via `pg_cron` + `pg_net`)
+  - `sync-worker`: Polls MyWhoosh cloud, patches FIT files, and uploads to Garmin Connect (triggered manually, via Strava webhook, or from the Garmin watch app)
   - `process-upload`: Patches manually uploaded `.fit` files, computes VO2 Max eligibility, and optionally uploads to Garmin Connect
 
 ## How Cycling VO2 Max Patching Works
